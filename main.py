@@ -157,8 +157,8 @@ if __name__ == "__main__":
 
             generate_audio(voice_script, audio_path, voice_map)
 
-        except RuntimeError as error:
-            print(f"\nNarration script was not created: {error}")
+        except (RuntimeError, ValueError, Exception) as error:
+            print(f"\nAudio/Narration generation encountered an issue: {error}")
 
         chapter += 1
 

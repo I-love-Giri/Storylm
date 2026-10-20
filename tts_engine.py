@@ -117,8 +117,8 @@ def get_pitch(scene):
     return PITCH_MAP.get(pitch, "+0Hz")
 
 
-async def generate_scene_audio(scene, output_path, voice_map=None):
-    """Generate audio for one scene."""
+async def generate_scene_audio(scene, output_path, voice_map=None, max_retries=3):
+    """Generate audio for one scene with automatic retry."""
 
     text = str(scene.get("text", "")).strip()
 
@@ -128,7 +128,10 @@ async def generate_scene_audio(scene, output_path, voice_map=None):
     voice = get_voice(scene, voice_map)
 
     # Voice Director speed: 1.0 means normal speed.
-    speed = float(scene.get("speed", 1.0))
+    try:
+        speed = float(scene.get("speed", 1.0))
+    except (ValueError, TypeError):
+        speed = 1.0
     speed = max(0.5, min(speed, 2.0))
 
     rate_percentage = round((speed - 1.0) * 100)
@@ -137,16 +140,23 @@ async def generate_scene_audio(scene, output_path, voice_map=None):
     # Voice Director pitch: low, normal, high, etc.
     pitch = get_pitch(scene)
 
-    communicate = edge_tts.Communicate(
-        text=text,
-        voice=voice,
-        rate=rate,
-        pitch=pitch,
-    )
+    for attempt in range(1, max_retries + 1):
+        try:
+            communicate = edge_tts.Communicate(
+                text=text,
+                voice=voice,
+                rate=rate,
+                pitch=pitch,
+            )
 
-    await communicate.save(str(output_path))
-
-    return True
+            await communicate.save(str(output_path))
+            return True
+        except Exception as error:
+            if attempt < max_retries:
+                await asyncio.sleep(1.0 * attempt)
+            else:
+                print(f"Warning: Failed to synthesize audio after {max_retries} attempts: {error}")
+                raise
 
 
 async def generate_all_scenes(scenes, temp_path, voice_map=None):
@@ -174,6 +184,9 @@ async def generate_all_scenes(scenes, temp_path, voice_map=None):
             f"Speed: {scene.get('speed', 1.0)} | "
             f"Pitch: {scene.get('pitch', 'normal')}"
         )
+
+        # Brief pause between requests to respect edge-tts rate limits
+        await asyncio.sleep(0.15)
 
     return generated_scenes
 

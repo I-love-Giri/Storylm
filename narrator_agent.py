@@ -30,7 +30,7 @@ def create_narration_script(client, story):
         try:
 
             response = client.models.generate_content(
-                model="gemini-2.5-flash",
+                model="gemini-3.8-flash",
                 contents=f"""
                 Convert this story chapter into a narration script:
 

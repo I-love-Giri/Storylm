@@ -11,24 +11,38 @@ VOICE_FIELDS = (
 )
 
 
+BATCH_SIZE = 15
+
+
 def direct_voices(client, narration_script):
     scenes = narration_script.get("scenes", [])
 
     if not scenes:
         raise ValueError("Narration script contains no scenes.")
 
+    analyzed_scenes = []
+
+    for start in range(0, len(scenes), BATCH_SIZE):
+        batch = scenes[start : start + BATCH_SIZE]
+        analyzed_batch = direct_batch(client, batch, start)
+        analyzed_scenes.extend(analyzed_batch)
+
+    return {"scenes": analyzed_scenes}
+
+
+def direct_batch(client, scenes, start_index):
     scenes_for_analysis = []
 
     for index, scene in enumerate(scenes):
         scenes_for_analysis.append(
             {
-                "scene_index": index,
+                "scene_index": start_index + index,
                 "scene_type": scene["scene_type"],
                 "speaker": scene["speaker"],
-                "emotion": scene["emotion"],
-                "intensity": scene["intensity"],
-                "pace": scene["pace"],
-                "pause_after": scene["pause_after"],
+                "emotion": scene.get("emotion", "neutral"),
+                "intensity": scene.get("intensity", 0.5),
+                "pace": scene.get("pace", "normal"),
+                "pause_after": scene.get("pause_after", 0.5),
             }
         )
 
@@ -41,7 +55,7 @@ into voice performance instructions for a TTS engine.
 IMPORTANT RULES:
 
 - Return exactly one voice direction for every scene.
-- Preserve every scene_index exactly as provided.
+- Preserve every scene_index exactly as provided ({start_index} to {start_index + len(scenes) - 1}).
 - Do not remove or add scenes.
 - Do not rewrite the story text.
 - Do not modify the emotion, intensity, or pace.
@@ -73,7 +87,7 @@ Scenes:
 """
 
     response = client.models.generate_content(
-        model="gemini-3.8-flash",
+        model="gemini-2.5-flash",
         contents=prompt,
         config={
             "response_mime_type": "application/json",
@@ -82,99 +96,62 @@ Scenes:
     )
 
     if not response.text:
-        raise ValueError("Voice Director returned an empty response.")
+        raise ValueError(f"Voice Director returned an empty response for batch starting at {start_index}.")
 
     try:
         voice_directions = json.loads(response.text)
     except json.JSONDecodeError as exc:
         raise ValueError("Voice Director returned invalid JSON.") from exc
 
-    if not isinstance(voice_directions, dict):
-        raise ValueError("Voice Director response must be a JSON object.")
-
-    returned_scenes = voice_directions.get("scenes")
-
-    if not isinstance(returned_scenes, list):
-        raise ValueError("Voice Director response must contain a scenes list.")
-
-    if len(returned_scenes) != len(scenes):
-        raise ValueError(
-            f"Expected {len(scenes)} voice directions, "
-            f"but received {len(returned_scenes)}."
-        )
+    returned_scenes = voice_directions.get("scenes", []) if isinstance(voice_directions, dict) else []
 
     directions_by_index = {}
-
     for direction in returned_scenes:
-        if not isinstance(direction, dict):
-            raise ValueError("Each voice direction must be a JSON object.")
+        if isinstance(direction, dict) and "scene_index" in direction:
+            directions_by_index[direction["scene_index"]] = direction
 
-        scene_index = direction.get("scene_index")
-
-        if type(scene_index) is not int:
-            raise ValueError("Every voice direction must have an integer scene_index.")
-
-        if not 0 <= scene_index < len(scenes):
-            raise ValueError(f"Invalid scene_index returned: {scene_index}.")
-
-        if scene_index in directions_by_index:
-            raise ValueError(f"Duplicate scene_index returned: {scene_index}.")
-
-        directions_by_index[scene_index] = direction
-
-    expected_indexes = set(range(len(scenes)))
-    returned_indexes = set(directions_by_index)
-
-    if returned_indexes != expected_indexes:
-        missing_indexes = sorted(expected_indexes - returned_indexes)
-
-        raise ValueError(
-            f"Voice Director did not return directions for "
-            f"all scenes. Missing indexes: {missing_indexes}."
-        )
-
-    analyzed_scenes = []
+    batch_analyzed = []
 
     for index, scene in enumerate(scenes):
-        direction = directions_by_index[index]
+        actual_index = start_index + index
+        direction = directions_by_index.get(actual_index, {})
 
-        missing_fields = [field for field in VOICE_FIELDS if field not in direction]
+        # Extract values with safe defaults if LLM omitted any field
+        raw_speed = direction.get("speed", 1.0)
+        try:
+            speed = max(0.5, min(2.0, float(raw_speed)))
+        except (ValueError, TypeError):
+            speed = 1.0
 
-        if missing_fields:
-            raise ValueError(
-                f"Voice direction for scene {index} is missing "
-                f"fields: {missing_fields}."
-            )
+        raw_energy = direction.get("energy", 0.5)
+        try:
+            energy = max(0.0, min(1.0, float(raw_energy)))
+        except (ValueError, TypeError):
+            energy = 0.5
 
-        speed = direction["speed"]
-        energy = direction["energy"]
-        breathiness = direction["breathiness"]
+        raw_breathiness = direction.get("breathiness", 0.2)
+        try:
+            breathiness = max(0.0, min(1.0, float(raw_breathiness)))
+        except (ValueError, TypeError):
+            breathiness = 0.2
 
-        if (
-            isinstance(speed, bool)
-            or not isinstance(speed, (int, float))
-            or not 0.5 <= speed <= 2.0
-        ):
-            raise ValueError(f"Invalid speed for scene {index}: {speed}.")
+        voice_style = direction.get("voice_style", "neutral")
+        pitch = direction.get("pitch", "normal")
 
-        for field, value in (
-            ("energy", energy),
-            ("breathiness", breathiness),
-        ):
-            if (
-                isinstance(value, bool)
-                or not isinstance(value, (int, float))
-                or not 0 <= value <= 1
-            ):
-                raise ValueError(f"Invalid {field} for scene {index}: {value}.")
+        voice_settings = {
+            "voice_style": voice_style,
+            "pitch": pitch,
+            "speed": speed,
+            "energy": energy,
+            "breathiness": breathiness,
+        }
 
-        voice_settings = {field: direction[field] for field in VOICE_FIELDS}
-
-        analyzed_scenes.append(
+        batch_analyzed.append(
             {
                 **scene,
                 **voice_settings,
             }
         )
 
-    return {"scenes": analyzed_scenes}
+    return batch_analyzed
+

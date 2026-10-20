@@ -1,6 +1,28 @@
 import json
+import re
 import time
 from openai import RateLimitError
+
+
+def extract_json(text: str):
+    """Extract and parse JSON from raw model text or markdown code blocks."""
+    if not text:
+        raise ValueError("Cannot parse JSON from empty text.")
+
+    cleaned = text.strip()
+
+    # If wrapped in markdown code fence ```json ... ```
+    match = re.search(r"```(?:json)?\s*([\s\S]*?)\s*```", cleaned)
+    if match:
+        cleaned = match.group(1).strip()
+
+    # Search for outer { ... } or [ ... ]
+    start = min((cleaned.find(c) for c in ("{", "[") if cleaned.find(c) != -1), default=-1)
+    end = max((cleaned.rfind(c) for c in ("}", "]") if cleaned.rfind(c) != -1), default=-1)
+    if start != -1 and end != -1:
+        cleaned = cleaned[start : end + 1]
+
+    return json.loads(cleaned)
 
 
 def update_memory(client, story, characters, previous_memory: list | None = None):
@@ -80,7 +102,7 @@ def update_memory(client, story, characters, previous_memory: list | None = None
             if not memory_text:
                 raise ValueError("Model returned an empty response.")
 
-            return json.loads(memory_text)
+            return extract_json(memory_text)
 
         except RateLimitError as error:
             error_text = str(error)

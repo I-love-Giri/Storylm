@@ -1,5 +1,27 @@
 import json
+import re
 import time
+
+
+def extract_json(text: str):
+    """Extract and parse JSON from raw model text or markdown code blocks."""
+    if not text:
+        raise ValueError("Cannot parse JSON from empty text.")
+
+    cleaned = text.strip()
+
+    # If wrapped in markdown code fence ```json ... ```
+    match = re.search(r"```(?:json)?\s*([\s\S]*?)\s*```", cleaned)
+    if match:
+        cleaned = match.group(1).strip()
+
+    # Search for outer { ... } or [ ... ]
+    start = min((cleaned.find(c) for c in ("{", "[") if cleaned.find(c) != -1), default=-1)
+    end = max((cleaned.rfind(c) for c in ("}", "]") if cleaned.rfind(c) != -1), default=-1)
+    if start != -1 and end != -1:
+        cleaned = cleaned[start : end + 1]
+
+    return json.loads(cleaned)
 
 
 def create_story_plan(client, story_idea):
@@ -58,7 +80,7 @@ def create_story_plan(client, story_idea):
             print(content)
             print("--- END RESPONSE ---\n")
 
-            return json.loads(content)
+            return extract_json(content)
 
         except Exception as error:
             if attempt < max_attempt:
