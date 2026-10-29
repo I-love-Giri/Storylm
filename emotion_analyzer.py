@@ -1,5 +1,5 @@
 import json
-
+from json_utils import extract_json
 from story_schemas import EMOTION_SCHEMA
 
 BATCH_SIZE = 15
@@ -85,37 +85,45 @@ Rules:
             f"for batch starting at scene {start_index}."
         )
 
-    emotions = json.loads(response.text)
+    emotions_data = extract_json(response.text)
 
-    if len(emotions) != len(scenes):
-        raise ValueError(
-            f"Expected {len(scenes)} emotion results, " f"but received {len(emotions)}."
-        )
+    if isinstance(emotions_data, dict):
+        emotions_data = emotions_data.get("scenes", emotions_data.get("emotions", []))
+
+    if not isinstance(emotions_data, list):
+        emotions_data = []
+
+    valid_emotions = {"neutral", "joy", "sadness", "anger", "fear", "surprise", "disgust", "tension"}
+    valid_paces = {"very_slow", "slow", "normal", "fast", "very_fast"}
 
     analyzed_scenes = []
 
-    for scene, emotion in zip(scenes, emotions):
+    for index, scene in enumerate(scenes):
+        emotion = emotions_data[index] if index < len(emotions_data) and isinstance(emotions_data[index], dict) else {}
 
-        required_fields = [
-            "emotion",
-            "intensity",
-            "pace",
-            "pause_after",
-        ]
+        raw_emotion = str(emotion.get("emotion", "neutral")).lower()
+        clean_emotion = raw_emotion if raw_emotion in valid_emotions else "neutral"
 
-        if not all(field in emotion for field in required_fields):
-            raise ValueError("Emotion Analyzer returned incomplete scene analysis.")
+        try:
+            intensity = max(0.0, min(1.0, float(emotion.get("intensity", 0.5))))
+        except (ValueError, TypeError):
+            intensity = 0.5
 
-        if not 0 <= emotion["intensity"] <= 1:
-            raise ValueError("Emotion intensity must be between 0 and 1.")
+        raw_pace = str(emotion.get("pace", "normal")).lower()
+        clean_pace = raw_pace if raw_pace in valid_paces else "normal"
 
-        if not 0 <= emotion["pause_after"] <= 3:
-            raise ValueError("pause_after must be between 0 and 3.")
+        try:
+            pause_after = max(0.0, min(3.0, float(emotion.get("pause_after", 0.5))))
+        except (ValueError, TypeError):
+            pause_after = 0.5
 
         analyzed_scenes.append(
             {
                 **scene,
-                **emotion,
+                "emotion": clean_emotion,
+                "intensity": intensity,
+                "pace": clean_pace,
+                "pause_after": pause_after,
             }
         )
 

@@ -135,7 +135,8 @@ def list_saved_stories():
 def load_story_state(story_folder):
     story_plan = load_json(story_folder / "story_plan.json")
     characters = load_json(story_folder / "characters.json")
-    memory = load_json(story_folder / "memory.json")
+    memory_file = story_folder / "memory.json"
+    memory = load_json(memory_file) if memory_file.exists() else None
 
     # Ye folder ke andar woh saari .txt files dhundega jinka naam chapter_ se start hota hai.
     chapter_files = list(story_folder.glob("chapter_*.txt"))

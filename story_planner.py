@@ -1,78 +1,60 @@
 import json
-import re
 import time
-
-
-def extract_json(text: str):
-    """Extract and parse JSON from raw model text or markdown code blocks."""
-    if not text:
-        raise ValueError("Cannot parse JSON from empty text.")
-
-    cleaned = text.strip()
-
-    # If wrapped in markdown code fence ```json ... ```
-    match = re.search(r"```(?:json)?\s*([\s\S]*?)\s*```", cleaned)
-    if match:
-        cleaned = match.group(1).strip()
-
-    # Search for outer { ... } or [ ... ]
-    start = min((cleaned.find(c) for c in ("{", "[") if cleaned.find(c) != -1), default=-1)
-    end = max((cleaned.rfind(c) for c in ("}", "]") if cleaned.rfind(c) != -1), default=-1)
-    if start != -1 and end != -1:
-        cleaned = cleaned[start : end + 1]
-
-    return json.loads(cleaned)
+from json_utils import extract_json
 
 
 def create_story_plan(client, story_idea):
-
     max_attempt = 3
-    wait_times = [15, 30, 60]
+    wait_times = [5, 15, 30]
+
+    system_content = """
+        You are a professional story planner.
+
+        Create a concise story plan suitable for a 10–12-chapter story based on the given story idea.
+
+        Return ONLY a valid JSON object.
+
+        The JSON must contain these fields:
+        - title
+        - genre
+        - setting
+        - characters
+        - conflict
+        - beginning
+        - middle
+        - climax
+        - ending
+
+        The characters field must be an array of objects.
+        Each character object must contain:
+        - name
+        - role
+        - description
+
+        Keep the plan focused and practical for a short story.
+        Do not write the actual story.
+        Do not use Markdown explanations.
+    """
 
     for attempt in range(1, max_attempt + 1):
         try:
-
-            response = client.chat.completions.create(
-                model="openrouter/free",
-                max_tokens=1500,
-                messages=[
-                    {
-                        "role": "system",
-                        "content": """
-                            You are a professional story planner.
-
-                            Create a concise story plan suitable for a 10–12-chapter story based on the given story idea.
-
-                            Return ONLY valid JSON.
-
-                            The JSON must contain these fields:
-                            - title
-                            - genre
-                            - setting
-                            - characters
-                            - conflict
-                            - beginning
-                            - middle
-                            - climax
-                            - ending
-
-                            The characters field must be an array of objects.
-                            Each character object must contain:
-                            - name
-                            - role
-                            - description
-
-                            Keep the plan focused and practical for a short story.
-                            Do not write the actual story.
-                            Do not use Markdown code blocks.
-                            """,
-                    },
-                    {
-                        "role": "user",
-                        "content": f"Story idea: {story_idea}",
-                    },
+            create_kwargs = {
+                "model": "openrouter/free",
+                "max_tokens": 3000,
+                "messages": [
+                    {"role": "system", "content": system_content},
+                    {"role": "user", "content": f"Story idea: {story_idea}"},
                 ],
-            )
+            }
+
+            try:
+                response = client.chat.completions.create(
+                    **create_kwargs,
+                    response_format={"type": "json_object"},
+                )
+            except Exception:
+                # Fallback if provider doesn't support response_format
+                response = client.chat.completions.create(**create_kwargs)
 
             content = response.choices[0].message.content
 
@@ -80,18 +62,43 @@ def create_story_plan(client, story_idea):
             print(content)
             print("--- END RESPONSE ---\n")
 
-            return extract_json(content)
+            data = extract_json(content)
+
+            # Unwrap if model wrapped in a single-element list
+            if isinstance(data, list) and len(data) == 1 and isinstance(data[0], dict):
+                data = data[0]
+
+            if not isinstance(data, dict):
+                raise ValueError("Expected story plan to be a JSON object.")
+
+            # Ensure minimum required fields exist
+            data.setdefault("title", story_idea.title())
+            data.setdefault("genre", "Horror")
+            data.setdefault("setting", "Unknown setting")
+            data.setdefault("conflict", "An unresolved mystery begins.")
+            data.setdefault("beginning", "The story starts.")
+            data.setdefault("middle", "The danger escalates.")
+            data.setdefault("climax", "The final confrontation unfolds.")
+            data.setdefault("ending", "The aftermath is revealed.")
+
+            if "characters" not in data or not isinstance(data["characters"], list) or not data["characters"]:
+                data["characters"] = [
+                    {"name": "Protagonist", "role": "Main Character", "description": "The lead investigator."}
+                ]
+
+            return data
 
         except Exception as error:
+            print(f"Story planner notice ({error}).")
             if attempt < max_attempt:
-
                 wait_seconds = wait_times[attempt - 1]
                 print(f"Retrying in {wait_seconds} seconds...")
                 time.sleep(wait_seconds)
             else:
                 raise RuntimeError(
-                    "Could not generate the story plan after 3 attempts."
-                )
+                    f"Could not generate the story plan after {max_attempt} attempts: {error}"
+                ) from error
+
 
 
 """

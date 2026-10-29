@@ -111,18 +111,21 @@ if __name__ == "__main__":
         print(f"\n--- CHAPTER {chapter} ---\n")
         print(story)
 
-        memory = update_memory(
-            groq_client,
-            story,
-            characters,
-            memory,
-        )
-
+        # Save chapter immediately so written story is never lost
         save_chapter(story_folder, chapter, story)
-        save_memory(story_folder, memory)
 
-        print("\n--- UPDATED MEMORY ---\n")
-        print(memory)
+        try:
+            memory = update_memory(
+                groq_client,
+                story,
+                characters,
+                memory,
+            )
+            save_memory(story_folder, memory)
+            print("\n--- UPDATED MEMORY ---\n")
+            print(memory)
+        except Exception as err:
+            print(f"\nWarning: Memory update had an issue ({err}), continuing story pipeline.")
         try:
             narration_script = create_narration_script(
                 gemini_client,

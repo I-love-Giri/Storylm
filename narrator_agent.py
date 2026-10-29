@@ -1,13 +1,14 @@
 import time
 import json
 
+from json_utils import extract_json
 from story_schemas import NARRATOR_SCHEMA
 from google.genai import types
 
 
 def create_narration_script(client, story):
     max_attempts = 3
-    wait_times = [15, 30, 60]
+    wait_times = [5, 15, 30]
 
     system_instruction = """
     You are a professional story narrator.
@@ -49,9 +50,9 @@ def create_narration_script(client, story):
             if not narration_text:
                 raise ValueError("Narrator Agent returned an empty response.")
 
-            narration_script = json.loads(narration_text)
+            narration_script = extract_json(narration_text)
 
-            if not narration_script.get("scenes"):
+            if not isinstance(narration_script, dict) or not narration_script.get("scenes"):
                 raise ValueError("Narrator Agent returned no scenes.")
 
             return narration_script

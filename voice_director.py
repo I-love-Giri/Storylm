@@ -1,5 +1,5 @@
 import json
-
+from json_utils import extract_json
 from story_schemas import VOICE_DIRECTOR_SCHEMA
 
 VOICE_FIELDS = (
@@ -98,10 +98,7 @@ Scenes:
     if not response.text:
         raise ValueError(f"Voice Director returned an empty response for batch starting at {start_index}.")
 
-    try:
-        voice_directions = json.loads(response.text)
-    except json.JSONDecodeError as exc:
-        raise ValueError("Voice Director returned invalid JSON.") from exc
+    voice_directions = extract_json(response.text)
 
     returned_scenes = voice_directions.get("scenes", []) if isinstance(voice_directions, dict) else []
 
