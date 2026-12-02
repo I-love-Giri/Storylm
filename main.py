@@ -2,7 +2,7 @@ import json
 from character_manager import get_characters
 from emotion_analyzer import analyze_emotions
 from story_generator import generate_story
-from config import client, gemini_client, groq_client
+from config import client, gemini_client, groq_client, langchain_client
 from story_memory import update_memory
 from story_planner import create_story_plan
 from narrator_agent import create_narration_script
@@ -42,7 +42,7 @@ if __name__ == "__main__":
     if mode == "1":
         story_idea = get_story_idea()
 
-        story_plan = create_story_plan(client, story_idea)
+        story_plan = create_story_plan(langchain_client, story_idea)
         characters = get_characters(story_plan)
 
         story_name = story_plan.get("title", story_idea)
@@ -125,7 +125,9 @@ if __name__ == "__main__":
             print("\n--- UPDATED MEMORY ---\n")
             print(memory)
         except Exception as err:
-            print(f"\nWarning: Memory update had an issue ({err}), continuing story pipeline.")
+            print(
+                f"\nWarning: Memory update had an issue ({err}), continuing story pipeline."
+            )
         try:
             narration_script = create_narration_script(
                 gemini_client,
