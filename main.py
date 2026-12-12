@@ -101,7 +101,7 @@ if __name__ == "__main__":
 
     while True:
         story = generate_story(
-            client,
+            langchain_client,
             story_plan,
             characters,
             chapter,

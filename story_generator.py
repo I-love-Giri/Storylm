@@ -1,8 +1,8 @@
+from config import lang_openrouter_model
 import json
-import time
 
 
-def generate_story(client, story_plan, characters, chapter, memory: list | None = None):
+def generate_story(story_plan, characters, chapter, memory: list | None = None):
 
     story_plan_json = json.dumps(story_plan, indent=2)
     characters_json = json.dumps(characters, indent=2)
@@ -38,73 +38,76 @@ def generate_story(client, story_plan, characters, chapter, memory: list | None 
             danger, revelation, or unanswered question.
         """
 
-    max_attempt = 3
-    wait_times = [15, 30, 60]
+    system_prompt = """
 
-    for attempt in range(1, max_attempt + 1):
-        try:
-            response = client.chat.completions.create(
-                model="openrouter/free",
-                max_tokens=2000,
-                messages=[
-                    {
-                        "role": "system",
-                        "content": """
-                            You are a professional horror story writer.
+        You are a professional horror story writer.
 
-                            Write an immersive horror story.
+        Write an immersive horror story.
 
-                            Rules:
-                            - Write between 500 and 700 words. Do not exceed 700 words.
-                            - Use the story plan as the original direction of the story.
-                            - Prioritize the current story memory when it conflicts with the original plan.
-                            - Keep character details consistent.
-                            - Use the current story memory to maintain continuity.
-                            - Do not restart the story when previous memory is provided.
-                            - Do not mention the story plan or memory.
-                            - Do not add explanations or notes after the story.
-                            - Use suspense, atmosphere and vivid descriptions.
-                        """,
-                    },
-                    {
-                        "role": "user",
-                        "content": f"""
-                            Here is the story plan:
+        Rules:
+        - Write between 500 and 700 words. Do not exceed 700 words.
+        - Use the story plan as the original direction of the story.
+        - Prioritize the current story memory when it conflicts with the original plan.
+        - Keep character details consistent.
+        - Use the current story memory to maintain continuity.
+        - Do not restart the story when previous memory is provided.
+        - Do not mention the story plan or memory.
+        - Do not add explanations or notes after the story.
+        - Use suspense, atmosphere and vivid descriptions.
 
-                            {story_plan_json}
+    """
 
-                            Here are the characters that must remain consistent:
+    human_prompt = f"""
 
-                            {characters_json}
+            Here is the story plan:
+            {story_plan_json}
+            Here are the characters that must remain consistent:
+            {characters_json}
+            Here is the current story memory:
+            {memory_json}
+            {story_instruction}
 
-                            Here is the current story memory:
+    """
 
-                            {memory_json}
+    story = lang_openrouter_model.generate(
+        system_promt=system_prompt,
+        human_prompt=human_prompt,
+        args={
+            "story_plan_json": story_plan_json,
+            "characters_json": characters_json,
+            "memory_json": memory_json,
+            "story_instruction": story_instruction,
+        },
+    )
 
-                            {story_instruction}
+    # print("\n--- RAW API RESPONSE ---")
+    # print(story)
+    # print("--- END RESPONSE ---\n")
 
-                        """,
-                    },
-                ],
-            )
+    if not story or story.strip().lower().startswith("user safety"):
+        raise ValueError("Story generation failed. Please try again.")
 
-            story = response.choices[0].message.content
+    return story
 
-            if not story or story.strip().lower().startswith("user safety"):
-                raise ValueError("Story generation failed. Please try again.")
 
-            return story
+# --------------------------------------------------------------
 
-        except Exception as error:
+from character_manager import get_characters
+from config import langchain_client
+from story_planner import create_story_plan
 
-            if attempt < max_attempt:
+if __name__ == "__main__":
 
-                wait_seconds = wait_times[attempt - 1]
-                print(f"Retrying in {wait_seconds} seconds...")
-                time.sleep(wait_seconds)
-            else:
-                raise RuntimeError("Could not generate the chapter after 3 attempts.")
-
+    story_idea = input("What kind of story do you want?")
+    story_plan = create_story_plan(story_idea)
+    characters = get_characters(story_plan)
+    story = generate_story(
+        story_plan=story_plan,
+        characters=characters,
+        chapter=1,
+        memory=None,
+    )
+    print(story)
 
 """Write the next part of the story.
 Maintain continuity with everything that has already happened."""

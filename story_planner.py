@@ -1,22 +1,12 @@
 import json
 import time
-
 from json_utils import extract_json
-from langchain_core.prompts import ChatPromptTemplate
+from config import lang_openrouter_model
 
 
-def create_story_plan(client, story_idea):
+def create_story_plan(story_idea):
 
-    max_attempt = 3
-    wait_times = [5, 15, 30]
-
-    # Step 1: Create the prompt template
-
-    prompt = ChatPromptTemplate.from_messages(
-        [
-            (
-                "system",
-                """
+    system_prompt = """
                 You are a professional story planner.
 
                 Create a concise story plan suitable for a
@@ -47,86 +37,50 @@ def create_story_plan(client, story_idea):
 
                 Do not write the actual story.
                 Do not use Markdown explanations.
-                """,
-            ),
-            ("human", "Story idea: {story_idea}"),
-        ]
+                """
+
+    human_prompt = f"""Story idea: {story_idea}"""
+
+    content = lang_openrouter_model.generate(
+        system_promt=system_prompt,
+        human_prompt=human_prompt,
+        args={"story_idea": story_idea},
     )
 
-    # Step 2: Create the LangChain chain
+    data = extract_json(content)
 
-    chain = prompt | client
+    # Handle a single-element list containing a dictionary
+    if isinstance(data, list) and len(data) == 1 and isinstance(data[0], dict):
+        data = data[0]
 
-    # Step 3: Generate the story plan
+    if not isinstance(data, dict):
+        raise ValueError("Expected story plan to be a JSON object.")
 
-    for attempt in range(1, max_attempt + 1):
+    # Step 5: Add default values for missing fields
 
-        try:
+    data.setdefault("title", story_idea.title())
+    data.setdefault("genre", "Horror")
+    data.setdefault("setting", "Unknown setting")
+    data.setdefault("conflict", "An unresolved mystery begins.")
+    data.setdefault("beginning", "The story starts.")
+    data.setdefault("middle", "The danger escalates.")
+    data.setdefault("climax", "The final confrontation unfolds.")
+    data.setdefault("ending", "The aftermath is revealed.")
 
-            response = chain.invoke({"story_idea": story_idea})
+    if (
+        "characters" not in data
+        or not isinstance(data["characters"], list)
+        or not data["characters"]
+    ):
+        data["characters"] = [
+            {
+                "name": "Protagonist",
+                "role": "Main Character",
+                "description": "The lead investigator.",
+            }
+        ]
 
-            # LangChain returns an AIMessage
-            content = response.content
-
-            print("\n--- RAW API RESPONSE ---")
-            print(content)
-            print("--- END RESPONSE ---\n")
-
-            # Step 4: Extract JSON
-
-            data = extract_json(content)
-
-            # Handle a single-element list containing a dictionary
-            if isinstance(data, list) and len(data) == 1 and isinstance(data[0], dict):
-                data = data[0]
-
-            if not isinstance(data, dict):
-                raise ValueError("Expected story plan to be a JSON object.")
-
-            # Step 5: Add default values for missing fields
-
-            data.setdefault("title", story_idea.title())
-            data.setdefault("genre", "Horror")
-            data.setdefault("setting", "Unknown setting")
-            data.setdefault("conflict", "An unresolved mystery begins.")
-            data.setdefault("beginning", "The story starts.")
-            data.setdefault("middle", "The danger escalates.")
-            data.setdefault("climax", "The final confrontation unfolds.")
-            data.setdefault("ending", "The aftermath is revealed.")
-
-            if (
-                "characters" not in data
-                or not isinstance(data["characters"], list)
-                or not data["characters"]
-            ):
-                data["characters"] = [
-                    {
-                        "name": "Protagonist",
-                        "role": "Main Character",
-                        "description": "The lead investigator.",
-                    }
-                ]
-
-            return data
-
-        except Exception as error:
-
-            print(f"Story planner notice ({error}).")
-
-            if attempt < max_attempt:
-
-                wait_seconds = wait_times[attempt - 1]
-
-                print(f"Retrying in {wait_seconds} seconds...")
-
-                time.sleep(wait_seconds)
-
-            else:
-
-                raise RuntimeError(
-                    f"Could not generate the story plan "
-                    f"after {max_attempt} attempts: {error}"
-                ) from error
+    return data
 
 
 from config import langchain_client
@@ -134,7 +88,7 @@ from config import langchain_client
 if __name__ == "__main__":
 
     story_idea = input("What kind of story do you want?")
-    result = create_story_plan(langchain_client, story_idea)
+    result = create_story_plan(story_idea)
     print(result)
 
 """

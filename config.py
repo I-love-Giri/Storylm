@@ -4,6 +4,8 @@ from openai import OpenAI
 from google import genai
 from langchain_openai import ChatOpenAI
 
+from lang_models import LangModel
+
 load_dotenv()
 
 api_key = os.getenv("OPENROUTER_API_KEY")
@@ -16,6 +18,8 @@ langchain_client = ChatOpenAI(
     base_url="https://openrouter.ai/api/v1",
     api_key=api_key,
 )
+
+lang_openrouter_model = LangModel(langchain_client)
 
 
 if not api_key:
