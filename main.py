@@ -1,23 +1,7 @@
-import json
-from character_manager import get_characters
-from emotion_analyzer import analyze_emotions
-from story_generator import generate_story
-from config import client, gemini_client, groq_client, langchain_client
-from story_memory import update_memory
-from story_planner import create_story_plan
-from narrator_agent import create_narration_script
-from story_storage import (
-    create_story_folder,
-    list_saved_stories,
-    load_story_state,
-    save_chapter,
-    save_memory,
-    save_story_setup,
-    save_narration_script,
-)
-from voice_director import direct_voices
-from tts_engine import generate_audio, assign_character_voices
-from story_storage import save_json
+import uuid
+
+from graph import create_story_app
+from story_storage import list_saved_stories, load_story_state
 
 
 def get_story_idea():
@@ -35,28 +19,59 @@ def get_story_mode():
         print("Please enter 1 or 2.")
 
 
-if __name__ == "__main__":
+def print_node_update(node_name: str, update: dict) -> None:
+    """Display user-facing progress for each completed LangGraph node."""
+    if not isinstance(update, dict):
+        return
 
+    if node_name == "assign_voices":
+        voice_map = update.get("voice_map", {})
+        print("\n--- Character Voice Assignments ---")
+        for character_name, voice_id in voice_map.items():
+            print(f"{character_name}: {voice_id}")
+
+    elif node_name == "generate_chapter":
+        chapter = update.get("chapter")
+        story = update.get("story", "")
+        print(f"\n--- CHAPTER {chapter} ---\n")
+        print(story)
+
+    elif node_name == "update_memory":
+        if update.get("memory_error"):
+            print(
+                f"\nWarning: Memory update had an issue ({update['memory_error']}), "
+                "continuing story pipeline."
+            )
+        else:
+            print("\n--- UPDATED MEMORY ---\n")
+            print(update.get("memory"))
+
+    elif node_name == "create_narration":
+        if update.get("audio_error"):
+            print(f"\nAudio/Narration generation encountered an issue: {update['audio_error']}")
+        else:
+            print("\nNarration script saved.")
+
+    elif node_name in ("analyze_emotions", "synthesize_audio"):
+        if update.get("audio_error"):
+            print(f"\nAudio/Narration generation encountered an issue: {update['audio_error']}")
+
+    elif node_name == "direct_voices":
+        if update.get("audio_error"):
+            print(f"\nAudio/Narration generation encountered an issue: {update['audio_error']}")
+        else:
+            print("\n--- Voice Directions ---")
+            print(update.get("voice_script"))
+
+
+if __name__ == "__main__":
     mode = get_story_mode()
+    app = create_story_app(use_checkpointer=True)
+    config = {"configurable": {"thread_id": f"story-{uuid.uuid4().hex[:8]}"}}
 
     if mode == "1":
         story_idea = get_story_idea()
-
-        story_plan = create_story_plan(langchain_client, story_idea)
-        characters = get_characters(story_plan)
-
-        story_name = story_plan.get("title", story_idea)
-        story_folder = create_story_folder(story_name)
-
-        save_story_setup(
-            story_folder,
-            story_plan,
-            characters,
-        )
-
-        memory = None
-        chapter = 1
-
+        graph_input = {"story_idea": story_idea}
     else:
         saved_stories = list_saved_stories()
 
@@ -86,100 +101,24 @@ if __name__ == "__main__":
         print(f"\nContinuing: {story_folder.name}")
         print(f"Starting from Chapter {chapter}")
 
-    # Assign voices once and preserve them across chapters.
-    voice_map = assign_character_voices(characters)
-
-    # Save the assigned voices for future chapters.
-    save_json(story_folder / "characters.json", characters)
-
-    print("\n--- Character Voice Assignments ---")
-
-    for character_name, voice_id in voice_map.items():
-        print(f"{character_name}: {voice_id}")
-
-    # print(f"NARRATOR: en-US-AndrewNeural")
+        graph_input = {
+            "story_plan": story_plan,
+            "characters": characters,
+            "memory": memory,
+            "chapter": chapter,
+            "story_folder": str(story_folder),
+        }
 
     while True:
-        story = generate_story(
-            langchain_client,
-            story_plan,
-            characters,
-            chapter,
-            memory,
-        )
-
-        print(f"\n--- CHAPTER {chapter} ---\n")
-        print(story)
-
-        # Save chapter immediately so written story is never lost
-        save_chapter(story_folder, chapter, story)
-
-        try:
-            memory = update_memory(
-                groq_client,
-                story,
-                characters,
-                memory,
-            )
-            save_memory(story_folder, memory)
-            print("\n--- UPDATED MEMORY ---\n")
-            print(memory)
-        except Exception as err:
-            print(
-                f"\nWarning: Memory update had an issue ({err}), continuing story pipeline."
-            )
-        try:
-            narration_script = create_narration_script(
-                gemini_client,
-                story,
-            )
-
-            save_narration_script(
-                story_folder,
-                chapter,
-                narration_script,
-            )
-
-            print("\nNarration script saved.")
-
-            emotion_script = analyze_emotions(
-                gemini_client,
-                narration_script,
-            )
-
-            # print("\n--- EMOTION ANALYSIS ---\n")
-            # print(json.dumps(emotion_script, indent=2))
-
-            voice_script = direct_voices(
-                gemini_client,
-                emotion_script,
-            )
-
-            print("\n--- Voice Directions ---")
-            print(voice_script)
-
-            audio_path = story_folder / f"chapter_{chapter}_audio.wav"
-
-            generate_audio(voice_script, audio_path, voice_map)
-
-        except (RuntimeError, ValueError, Exception) as error:
-            print(f"\nAudio/Narration generation encountered an issue: {error}")
-
-        chapter += 1
+        for event in app.stream(graph_input, config=config, stream_mode="updates"):
+            for node_name, update in event.items():
+                print_node_update(node_name, update)
 
         choice = input("\nGenerate another chapter? (y/n): ")
 
         if choice.lower() != "y":
             break
 
-    """print("\n--- YOUR STORY ---\n")
-    print(story)"""
-
-    """print("\n--- MEMORY TYPE ---\n")
-    print(type(memory))"""
-
-    """print("\n--- UPDATED MEMORY ---\n")
-    print(memory)
-
-    print("\n--- FIRST CHARACTER ---")
-    print(memory[0])"""
+        snapshot = app.get_state(config)
+        next_chapter = snapshot.values.get("chapter", 1)
+        graph_input = {"chapter": next_chapter}

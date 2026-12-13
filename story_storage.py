@@ -69,8 +69,9 @@ def load_json(file_path):
 
 # ek helper function jo story ka plan aur characters ko JSON files mein save karega.
 def save_story_setup(story_folder, story_plan, characters):
-    save_json(story_folder / "story_plan.json", story_plan)
-    save_json(story_folder / "characters.json", characters)
+    folder = Path(story_folder)
+    save_json(folder / "story_plan.json", story_plan)
+    save_json(folder / "characters.json", characters)
 
 
 """
@@ -86,7 +87,7 @@ saved_stories/
 
 def save_chapter(story_folder, chapter_number, story):
 
-    chapter_file = story_folder / f"chapter_{chapter_number}.txt"
+    chapter_file = Path(story_folder) / f"chapter_{chapter_number}.txt"
 
     with open(chapter_file, "w", encoding="utf-8") as file:
         file.write(story)
@@ -96,12 +97,12 @@ def save_chapter(story_folder, chapter_number, story):
 
 
 def save_memory(story_folder, memory):
-    save_json(story_folder / "memory.json", memory)
+    save_json(Path(story_folder) / "memory.json", memory)
 
 
 def save_narration_script(story_folder, chapter_number, narration_script):
 
-    narration_file = story_folder / f"narration_chapter_{chapter_number}.json"
+    narration_file = Path(story_folder) / f"narration_chapter_{chapter_number}.json"
 
     save_json(narration_file, narration_script)
 
@@ -133,13 +134,14 @@ def list_saved_stories():
 
 
 def load_story_state(story_folder):
-    story_plan = load_json(story_folder / "story_plan.json")
-    characters = load_json(story_folder / "characters.json")
-    memory_file = story_folder / "memory.json"
+    folder = Path(story_folder)
+    story_plan = load_json(folder / "story_plan.json")
+    characters = load_json(folder / "characters.json")
+    memory_file = folder / "memory.json"
     memory = load_json(memory_file) if memory_file.exists() else None
 
     # Ye folder ke andar woh saari .txt files dhundega jinka naam chapter_ se start hota hai.
-    chapter_files = list(story_folder.glob("chapter_*.txt"))
+    chapter_files = list(folder.glob("chapter_*.txt"))
 
     chapter_number = len(chapter_files) + 1
 

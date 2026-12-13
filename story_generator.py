@@ -1,8 +1,19 @@
-from config import lang_openrouter_model
 import json
+from typing import Optional
+
+from config import lang_openrouter_model
+from lang_models import LangModel
 
 
-def generate_story(story_plan, characters, chapter, memory: list | None = None):
+def generate_story(
+    story_plan: dict,
+    characters: list,
+    chapter: int,
+    memory: Optional[list] = None,
+    model: Optional[LangModel] = None,
+) -> str:
+    """Generate a story chapter using the plan, characters, and continuity memory."""
+    active_model = model or lang_openrouter_model
 
     story_plan_json = json.dumps(story_plan, indent=2)
     characters_json = json.dumps(characters, indent=2)
@@ -39,7 +50,6 @@ def generate_story(story_plan, characters, chapter, memory: list | None = None):
         """
 
     system_prompt = """
-
         You are a professional horror story writer.
 
         Write an immersive horror story.
@@ -54,23 +64,23 @@ def generate_story(story_plan, characters, chapter, memory: list | None = None):
         - Do not mention the story plan or memory.
         - Do not add explanations or notes after the story.
         - Use suspense, atmosphere and vivid descriptions.
-
     """
 
-    human_prompt = f"""
+    human_prompt = """
+        Here is the story plan:
+        {story_plan_json}
 
-            Here is the story plan:
-            {story_plan_json}
-            Here are the characters that must remain consistent:
-            {characters_json}
-            Here is the current story memory:
-            {memory_json}
-            {story_instruction}
+        Here are the characters that must remain consistent:
+        {characters_json}
 
+        Here is the current story memory:
+        {memory_json}
+
+        {story_instruction}
     """
 
-    story = lang_openrouter_model.generate(
-        system_promt=system_prompt,
+    story = active_model.generate(
+        system_prompt=system_prompt,
         human_prompt=human_prompt,
         args={
             "story_plan_json": story_plan_json,
@@ -80,25 +90,17 @@ def generate_story(story_plan, characters, chapter, memory: list | None = None):
         },
     )
 
-    # print("\n--- RAW API RESPONSE ---")
-    # print(story)
-    # print("--- END RESPONSE ---\n")
-
     if not story or story.strip().lower().startswith("user safety"):
         raise ValueError("Story generation failed. Please try again.")
 
     return story
 
 
-# --------------------------------------------------------------
-
-from character_manager import get_characters
-from config import langchain_client
-from story_planner import create_story_plan
-
 if __name__ == "__main__":
+    from character_manager import get_characters
+    from story_planner import create_story_plan
 
-    story_idea = input("What kind of story do you want?")
+    story_idea = input("What kind of story do you want? ")
     story_plan = create_story_plan(story_idea)
     characters = get_characters(story_plan)
     story = generate_story(
@@ -108,19 +110,3 @@ if __name__ == "__main__":
         memory=None,
     )
     print(story)
-
-"""Write the next part of the story.
-Maintain continuity with everything that has already happened."""
-
-"""
-if memory is not None:
-        memory_json = json.dumps(memory, indent=2)
-        story_instruction = "Continue the story from where it left off. You may either continue the current storyline or, when it feels natural, conclude it and start a fresh story or chapter from the point where it ended, while maintaining continuity."
-    else:
-        memory_json = "No previous story memory. This is the beginning of the story."
-        story_instruction = "Start the story and end it at an interesting point that allows for future continuity or a new chapter."
-
-
-"""
-
-"Write the complete story."

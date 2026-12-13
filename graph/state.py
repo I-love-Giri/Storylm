@@ -1,7 +1,10 @@
-from typing import Any, Optional, TypedDict
+from typing import Optional, TypedDict
 
 
-class State(TypedDict, total=False):
+class StoryState(TypedDict, total=False):
+    # Entry / prompt
+    story_idea: str
+
     # Story information
     story_plan: dict
     characters: list
@@ -12,18 +15,20 @@ class State(TypedDict, total=False):
 
     # Memory
     memory: Optional[list]
+    memory_error: Optional[str]
 
     # Narration pipeline
-    narration_script: Any
-    emotion_script: Any
-    voice_script: Any
+    narration_script: Optional[dict]
+    emotion_script: Optional[dict]
+    voice_script: Optional[dict]
 
     # Audio
     voice_map: dict
-    audio_path: Any
-
-    # Storage
-    story_folder: Any
-
-    # Error tracking
+    audio_path: Optional[str]
     audio_error: Optional[str]
+
+    # Storage (stored as str so LangGraph checkpointers serialize cleanly)
+    story_folder: str
+
+
+State = StoryState

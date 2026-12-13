@@ -1,10 +1,19 @@
 import json
-from config import lang_model
+from typing import Optional
+
+from config import lang_groq_model
 from json_utils import extract_json
+from lang_models import LangModel
 
 
-def update_memory(story, characters, previous_memory=None):
-
+def update_memory(
+    story: str,
+    characters: list,
+    previous_memory: Optional[list] = None,
+    model: Optional[LangModel] = None,
+) -> list:
+    """Update per-character continuity memory from the latest chapter."""
+    active_model = model or lang_groq_model
     characters_json = json.dumps(characters, indent=2)
 
     if previous_memory is not None:
@@ -67,10 +76,7 @@ def update_memory(story, characters, previous_memory=None):
     """
 
     try:
-
-        # Generate response using common LangModel utility
-
-        memory_text = lang_model.generate(
+        memory_text = active_model.generate(
             system_prompt=system_prompt,
             human_prompt=human_prompt,
             args={
@@ -83,19 +89,14 @@ def update_memory(story, characters, previous_memory=None):
         if not memory_text:
             raise ValueError("Model returned an empty response.")
 
-        # Extract JSON
-
         parsed_data = extract_json(memory_text)
 
         # Normalize response into a list
-
         memory_list = None
 
         if isinstance(parsed_data, list):
             memory_list = parsed_data
-
         elif isinstance(parsed_data, dict):
-
             for key in ("characters", "memory", "character_memory", "memories", "data"):
                 if key in parsed_data and isinstance(parsed_data[key], list):
                     memory_list = parsed_data[key]
@@ -107,8 +108,6 @@ def update_memory(story, characters, previous_memory=None):
         if not memory_list:
             raise ValueError("Model did not return a valid list of character memories.")
 
-        # Match generated memory with original characters
-
         memory_by_name = {
             str(c.get("name", "")).strip().lower(): c
             for c in memory_list
@@ -118,9 +117,7 @@ def update_memory(story, characters, previous_memory=None):
         final_memory = []
 
         for orig in characters:
-
             orig_name = str(orig.get("name", "")).strip()
-
             matched = memory_by_name.get(orig_name.lower(), {})
 
             character_mem = {
@@ -142,23 +139,19 @@ def update_memory(story, characters, previous_memory=None):
         return final_memory
 
     except Exception as error:
-
         print(f"Memory update failed: {error}")
         print("Preserving previous memory state.")
-
         return _build_fallback_memory(characters, previous_memory)
 
 
-def _build_fallback_memory(characters, previous_memory):
+def _build_fallback_memory(characters: list, previous_memory: Optional[list]) -> list:
     """Safe fallback when memory cannot be updated by LLM."""
-
     if previous_memory and isinstance(previous_memory, list):
         return previous_memory
 
     fallback = []
 
     for c in characters:
-
         fallback.append(
             {
                 "name": c.get("name", "Unknown"),
