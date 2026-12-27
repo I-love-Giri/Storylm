@@ -3,7 +3,17 @@ import time
 import requests
 import streamlit as st
 
-DEFAULT_API_URL = os.getenv("STORYLM_API_URL", "http://127.0.0.1:8000")
+def _get_default_api_url() -> str:
+    env_url = os.getenv("STORYLM_API_URL")
+    if env_url:
+        return env_url
+    try:
+        return st.secrets["STORYLM_API_URL"]
+    except Exception:
+        return "http://127.0.0.1:8000"
+
+
+DEFAULT_API_URL = _get_default_api_url()
 POLL_INTERVAL_SECONDS = 2.0
 
 st.set_page_config(page_title="StoryLM", page_icon="📖", layout="wide")
