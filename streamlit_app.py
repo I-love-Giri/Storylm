@@ -78,6 +78,7 @@ def render_story_view(base_url: str, story_detail: dict) -> None:
     col1, col2 = st.columns([2, 1])
 
     with col1:
+        chapter_errors = st.session_state.get("chapter_audio_errors", {})
         for ch in chapters:
             ch_num = ch["chapter"]
             has_audio = bool(ch.get("has_audio") and ch.get("audio_url"))
@@ -93,7 +94,11 @@ def render_story_view(base_url: str, story_detail: dict) -> None:
                     except Exception as err:
                         st.warning(f"Could not load audio: {err}")
                 else:
-                    st.caption("No audio file was generated for this chapter.")
+                    err_detail = chapter_errors.get(f"{story_id}:{ch_num}")
+                    if err_detail:
+                        st.warning(f"Audio generation failed: `{err_detail}`")
+                    else:
+                        st.caption("No audio file was generated for this chapter.")
 
         if st.button(
             f"Generate Chapter {next_chapter}",
@@ -106,9 +111,11 @@ def render_story_view(base_url: str, story_detail: dict) -> None:
                 if finished:
                     result = finished.get("result") or {}
                     if result.get("memory_error"):
-                        st.warning(f"Memory update issue: {result['memory_error']}")
+                        st.session_state["last_memory_error"] = result["memory_error"]
                     if result.get("audio_error"):
-                        st.warning(f"Audio generation issue: {result['audio_error']}")
+                        st.session_state.setdefault("chapter_audio_errors", {})[
+                            f"{story_id}:{next_chapter}"
+                        ] = result["audio_error"]
                     st.rerun()
             except requests.HTTPError as err:
                 st.error(f"API error: {err.response.text if err.response else err}")
@@ -206,6 +213,9 @@ if mode == "Start New Story":
                     if result.get("memory_error"):
                         st.warning(f"Memory update issue: {result['memory_error']}")
                     if result.get("audio_error"):
+                        st.session_state.setdefault("chapter_audio_errors", {})[
+                            f"{finished['story_id']}:1"
+                        ] = result["audio_error"]
                         st.warning(f"Audio generation issue: {result['audio_error']}")
             except requests.HTTPError as err:
                 st.error(f"API error: {err.response.text if err.response else err}")

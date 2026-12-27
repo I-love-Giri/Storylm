@@ -84,6 +84,7 @@ def update_memory_node(state: StoryState) -> dict:
         save_memory(state["story_folder"], updated_memory)
         return {"memory": updated_memory, "memory_error": None}
     except Exception as error:
+        print(f"[ERROR] update_memory failed: {error}", flush=True)
         return {"memory_error": str(error)}
 
 
@@ -98,7 +99,8 @@ def create_narration_node(state: StoryState) -> dict:
         )
         return {"narration_script": narration_script, "audio_error": None}
     except Exception as error:
-        return {"audio_error": str(error)}
+        print(f"[ERROR] create_narration failed: {error}", flush=True)
+        return {"audio_error": f"create_narration: {error}"}
 
 
 def analyze_emotions_node(state: StoryState) -> dict:
@@ -107,7 +109,8 @@ def analyze_emotions_node(state: StoryState) -> dict:
         emotion_script = analyze_emotions(state["narration_script"])
         return {"emotion_script": emotion_script, "audio_error": None}
     except Exception as error:
-        return {"audio_error": str(error)}
+        print(f"[ERROR] analyze_emotions failed: {error}", flush=True)
+        return {"audio_error": f"analyze_emotions: {error}"}
 
 
 def direct_voices_node(state: StoryState) -> dict:
@@ -116,7 +119,8 @@ def direct_voices_node(state: StoryState) -> dict:
         voice_script = direct_voices(state["emotion_script"])
         return {"voice_script": voice_script, "audio_error": None}
     except Exception as error:
-        return {"audio_error": str(error)}
+        print(f"[ERROR] direct_voices failed: {error}", flush=True)
+        return {"audio_error": f"direct_voices: {error}"}
 
 
 def synthesize_audio_node(state: StoryState) -> dict:
@@ -130,7 +134,8 @@ def synthesize_audio_node(state: StoryState) -> dict:
         )
         return {"audio_path": str(audio_path), "audio_error": None}
     except Exception as error:
-        return {"audio_error": str(error)}
+        print(f"[ERROR] synthesize_audio failed: {error}", flush=True)
+        return {"audio_error": f"synthesize_audio: {error}"}
 
 
 def advance_chapter_node(state: StoryState) -> dict:
