@@ -3,6 +3,8 @@ import re
 from datetime import datetime
 from pathlib import Path
 
+import supabase_store
+
 STORIES_FOLDER = Path("saved_stories")
 
 
@@ -47,7 +49,9 @@ def create_story_folder(story_name):
 
 
 def save_json(file_path, data):
-    with open(file_path, "w", encoding="utf-8") as f:
+    path = Path(file_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
 
         """
         json.dump() Python dictionary/list ko JSON format mein convert karke direct file mein likhta hai.
@@ -70,8 +74,17 @@ def load_json(file_path):
 # ek helper function jo story ka plan aur characters ko JSON files mein save karega.
 def save_story_setup(story_folder, story_plan, characters):
     folder = Path(story_folder)
+    folder.mkdir(parents=True, exist_ok=True)
     save_json(folder / "story_plan.json", story_plan)
     save_json(folder / "characters.json", characters)
+    supabase_store.save_story_setup(folder.name, story_plan, characters)
+
+
+def save_characters(story_folder, characters):
+    folder = Path(story_folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    save_json(folder / "characters.json", characters)
+    supabase_store.save_characters(folder.name, characters)
 
 
 """
@@ -86,25 +99,37 @@ saved_stories/
 
 
 def save_chapter(story_folder, chapter_number, story):
-
-    chapter_file = Path(story_folder) / f"chapter_{chapter_number}.txt"
+    folder = Path(story_folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    chapter_file = folder / f"chapter_{chapter_number}.txt"
 
     with open(chapter_file, "w", encoding="utf-8") as file:
         file.write(story)
+    supabase_store.save_chapter(folder.name, chapter_number, story)
 
 
 # memory ko memory.json mein save karenge.
 
 
 def save_memory(story_folder, memory):
-    save_json(Path(story_folder) / "memory.json", memory)
+    folder = Path(story_folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    save_json(folder / "memory.json", memory)
+    supabase_store.save_memory(folder.name, memory)
 
 
 def save_narration_script(story_folder, chapter_number, narration_script):
-
-    narration_file = Path(story_folder) / f"narration_chapter_{chapter_number}.json"
+    folder = Path(story_folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    narration_file = folder / f"narration_chapter_{chapter_number}.json"
 
     save_json(narration_file, narration_script)
+    supabase_store.save_narration_script(folder.name, chapter_number, narration_script)
+
+
+def save_chapter_audio(story_folder, chapter_number, audio_path):
+    folder = Path(story_folder)
+    return supabase_store.upload_audio(folder.name, chapter_number, audio_path)
 
 
 """

@@ -6,10 +6,11 @@ from typing import Any, List, Optional
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
 import story_storage
+import supabase_store
 from graph import create_story_app
 
 app = FastAPI(
@@ -107,10 +108,14 @@ class JobStatusResponse(BaseModel):
     error: Optional[str] = None
 
 
-def _resolve_story_folder(story_id: str) -> Path:
-    """Safely resolve a story folder inside STORIES_FOLDER."""
+def _validate_story_id(story_id: str) -> None:
     if not story_id or "/" in story_id or "\\" in story_id or ".." in story_id:
         raise HTTPException(status_code=400, detail="Invalid story_id.")
+
+
+def _resolve_story_folder(story_id: str) -> Path:
+    """Safely resolve a story folder inside STORIES_FOLDER."""
+    _validate_story_id(story_id)
 
     base = story_storage.STORIES_FOLDER.resolve()
     folder = (base / story_id).resolve()
@@ -220,6 +225,9 @@ def get_job_status(job_id: str) -> JobStatusResponse:
 
 @app.get("/stories", response_model=List[StorySummary])
 def list_stories() -> List[StorySummary]:
+    if supabase_store.is_enabled():
+        return [StorySummary(**item) for item in supabase_store.list_stories()]
+
     folders = sorted(
         story_storage.list_saved_stories(),
         key=lambda p: p.stat().st_mtime,
@@ -255,6 +263,13 @@ def list_stories() -> List[StorySummary]:
 
 @app.get("/stories/{story_id}", response_model=StoryDetailResponse)
 def get_story(story_id: str) -> StoryDetailResponse:
+    _validate_story_id(story_id)
+    if supabase_store.is_enabled():
+        data = supabase_store.get_story(story_id)
+        if not data:
+            raise HTTPException(status_code=404, detail=f"Story '{story_id}' not found.")
+        return StoryDetailResponse(**data)
+
     folder = _resolve_story_folder(story_id)
 
     try:
@@ -305,12 +320,23 @@ def create_story(request: CreateStoryRequest) -> JobStartResponse:
 
 @app.post("/stories/{story_id}/chapters", response_model=JobStartResponse, status_code=202)
 def generate_next_chapter(story_id: str) -> JobStartResponse:
-    folder = _resolve_story_folder(story_id)
-
-    try:
-        story_plan, characters, memory, next_chapter = story_storage.load_story_state(folder)
-    except FileNotFoundError as error:
-        raise HTTPException(status_code=404, detail="Story metadata files are missing.") from error
+    _validate_story_id(story_id)
+    if supabase_store.is_enabled():
+        data = supabase_store.get_story(story_id)
+        if not data:
+            raise HTTPException(status_code=404, detail=f"Story '{story_id}' not found.")
+        story_plan = data["story_plan"]
+        characters = data["characters"]
+        memory = data["memory"]
+        next_chapter = data["next_chapter"]
+        folder = story_storage.STORIES_FOLDER / story_id
+        folder.mkdir(parents=True, exist_ok=True)
+    else:
+        folder = _resolve_story_folder(story_id)
+        try:
+            story_plan, characters, memory, next_chapter = story_storage.load_story_state(folder)
+        except FileNotFoundError as error:
+            raise HTTPException(status_code=404, detail="Story metadata files are missing.") from error
 
     return _start_job(
         {
@@ -325,7 +351,21 @@ def generate_next_chapter(story_id: str) -> JobStartResponse:
 
 
 @app.get("/stories/{story_id}/chapters/{chapter}/audio")
-def get_chapter_audio(story_id: str, chapter: int) -> FileResponse:
+def get_chapter_audio(story_id: str, chapter: int):
+    _validate_story_id(story_id)
+    if supabase_store.is_enabled():
+        audio_bytes = supabase_store.download_audio(story_id, chapter)
+        if audio_bytes is not None:
+            return Response(
+                content=audio_bytes,
+                media_type="audio/wav",
+                headers={"Content-Disposition": f'inline; filename="chapter_{chapter}_audio.wav"'},
+            )
+        raise HTTPException(
+            status_code=404,
+            detail=f"Audio for chapter {chapter} of '{story_id}' not found.",
+        )
+
     folder = _resolve_story_folder(story_id)
     audio_file = folder / f"chapter_{chapter}_audio.wav"
 

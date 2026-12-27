@@ -10,7 +10,8 @@ from story_planner import create_story_plan
 from story_storage import (
     create_story_folder,
     save_chapter,
-    save_json,
+    save_chapter_audio,
+    save_characters,
     save_memory,
     save_narration_script,
     save_story_setup,
@@ -42,7 +43,7 @@ def assign_voices_node(state: StoryState) -> dict:
     """Assign and persist consistent TTS voices for every character."""
     characters = [dict(c) for c in state["characters"]]
     voice_map = assign_character_voices(characters)
-    save_json(Path(state["story_folder"]) / "characters.json", characters)
+    save_characters(state["story_folder"], characters)
 
     return {
         "characters": characters,
@@ -132,6 +133,7 @@ def synthesize_audio_node(state: StoryState) -> dict:
             audio_path,
             state.get("voice_map"),
         )
+        save_chapter_audio(state["story_folder"], state["chapter"], audio_path)
         return {"audio_path": str(audio_path), "audio_error": None}
     except Exception as error:
         print(f"[ERROR] synthesize_audio failed: {error}", flush=True)
