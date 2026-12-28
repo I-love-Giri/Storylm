@@ -15,3 +15,5 @@ test_*.py
 *.mp3
 *.wav
 README.md
+frontend
+node_modules
