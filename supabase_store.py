@@ -12,13 +12,21 @@ def is_enabled() -> bool:
     return bool(os.getenv("SUPABASE_URL") and os.getenv("SUPABASE_SERVICE_ROLE_KEY"))
 
 
+def _normalize_supabase_url(raw_url: str) -> str:
+    url = raw_url.strip().rstrip("/")
+    for suffix in ("/rest/v1", "/auth/v1", "/storage/v1"):
+        if url.endswith(suffix):
+            url = url[: -len(suffix)].rstrip("/")
+    return url
+
+
 def _get_client():
     global _CLIENT
     if _CLIENT is None:
         from supabase import create_client
 
-        url = os.environ["SUPABASE_URL"]
-        key = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
+        url = _normalize_supabase_url(os.environ["SUPABASE_URL"])
+        key = os.environ["SUPABASE_SERVICE_ROLE_KEY"].strip()
         _CLIENT = create_client(url, key)
     return _CLIENT
 
