@@ -146,16 +146,34 @@ with st.sidebar:
     api_url = st.text_input("FastAPI Backend URL", value=DEFAULT_API_URL).strip()
 
     backend_ok = False
+    health_error = None
+    is_local = api_url.startswith("http://127.0.0.1") or api_url.startswith("http://localhost")
     try:
-        health = api_get(api_url, "/health", timeout=3).json()
+        health = api_get(api_url, "/health", timeout=15).json()
         backend_ok = health.get("status") == "ok"
-    except Exception:
-        backend_ok = False
+    except requests.Timeout:
+        health_error = "timeout"
+    except Exception as err:
+        health_error = str(err)
 
     if backend_ok:
         st.success("Backend connected")
+    elif health_error == "timeout" and not is_local:
+        st.warning("Backend is waking up (Render free tier can take 30–60s).")
+        if st.button("Retry connection"):
+            st.rerun()
     else:
-        st.error("Backend unreachable. Start it with: `uvicorn api:app --reload`")
+        if is_local:
+            st.error("Backend unreachable. Start it with: `uvicorn api:app --reload`")
+        else:
+            st.error("Backend unreachable (it may be waking up or redeploying).")
+            if st.button("Wake up / Retry"):
+                with st.spinner("Waking up Render backend (up to 60s)..."):
+                    try:
+                        api_get(api_url, "/health", timeout=60)
+                    except Exception:
+                        pass
+                st.rerun()
 
     mode = st.radio("Mode", ["Start New Story", "Continue Saved Story"])
 
@@ -187,7 +205,14 @@ with st.sidebar:
 st.header("StoryLM — AI Story & Audio Studio")
 
 if not backend_ok:
-    st.info("Start the FastAPI server first:\n```bash\n.venv/bin/uvicorn api:app --reload\n```")
+    if is_local:
+        st.info("Start the FastAPI server first:\n```bash\n.venv/bin/uvicorn api:app --reload\n```")
+    else:
+        st.info(
+            "Your Render backend is waking up or temporarily unreachable. "
+            "Wait a few seconds and click **Retry connection** / **Wake up / Retry** in the sidebar.\n\n"
+            f"Current API URL: `{api_url}`"
+        )
     st.stop()
 
 if mode == "Start New Story":
